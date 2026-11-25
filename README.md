@@ -5,7 +5,7 @@ times with real time zones (`Moment`, Carbon's API and more), intervals and
 periods, typed collections, dotted-path data helpers, and text and number
 helpers (Laravel's `Str` and `Number`). No dependencies.
 
-```grav
+```typescript
 import "std"
 import "apogee-support"
 
