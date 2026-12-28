@@ -6,6 +6,30 @@ compiler versions it builds with.
 
 ## Unreleased
 
+### Requirements
+
+- Needs grav 1.24.0-beta.8 or later, for variadic methods.
+
+### Added
+
+- Lists written out, beside the forms that take an array:
+  `sortByKeys("-score", "name")`, `push(4, 5, 6)`, `Arr.only(m, "a", "b")`,
+  `Arr.except(m, "a")`, and `Text.containsAny`, `containsAll`, `startsWithAny` and
+  `endsWithAny`.
+- `bench/support.grav`: benchmarks of the helpers.
+
+### Changed
+
+- Faster, with the same results:
+  - `Text.ascii` (30×) and `Text.slug` (9×) of text with accents, and `Text.isUlid` (20×).
+  - `Collection.maxBy` and `minBy` look once instead of sorting (13× for 1,000 items).
+  - `sortByKeys` reads each item's fields once, not once per comparison (5×).
+  - `distinct`, `diff` and `intersect` of texts use a set (6-10× for 1,000).
+  - `splice` moves the rest of the items once (3×), and `Number.currency` and
+    `fileSize` no longer build their tables on every call (2-3×).
+- `Text.orderedUuid` is the standard library's `Uuid.v7`.
+- `splice` with a negative offset is an `IndexError` that says so.
+
 ## 0.2.1 (2026-12-09)
 
 - Needs grav 1.15.0 or later: with 1.14, the standard library's `Pool` and
