@@ -192,3 +192,39 @@ test "numbers for people" {
     assertEq(Number.spell(1000001), "one million and one")
     assertEq("${Number.clamp(15.0, 0.0, 10.0)} ${Number.pairs(25, 10)}", "10 [[1, 10], [11, 20], [21, 25]]")
 }
+
+test "lists written out: sortByKeys, push, only, except, containsAny" {
+    let p = people()
+    assertEq(p.sortByKeys("city", "-age").pluckText("name").join(","), "dee,bob,cy,ada")
+    assertEq(p.sortByKeys("name").pluckText("name").join(","), "ada,bob,cy,dee")
+    assertEq(collect([1]).push(2).push(3, 4, 5).join(","), "1,2,3,4,5")
+    let m: HashMap<string, any> = {"a": 1, "b": 2, "c": 3}
+    assertEq("${Arr.only(m, "a").size()} ${Arr.only(m, "a", "c", "x").size()} ${Arr.except(m, "a", "c").keys()[0]}", "1 2 b")
+    let keys: Array<string> = ["a", "b"]
+    assertEq("${Arr.only(m, keys).size()} ${Arr.except(m, keys).size()}", "2 1")                 // (an array still goes to its own overload)
+    assertEq("${Text.containsAny("a b", "x", "b")} ${Text.containsAll("a b", "a", "x")} ${Text.startsWithAny("https://x", "http:", "https:")} ${Text.endsWithAny("a.png", ".jpg", ".gif")}", "true false true false")
+    assertEq("${Text.containsAny("a b", keys)} ${Text.containsAll("a b", keys)}", "true true")
+    assertEq("${Arr.only(m, ...keys).size()} ${Text.containsAll("a b", ...keys)}", "2 true")
+}
+
+test "collections: text through sets, splicing, extremes" {
+    // (long enough for the set, with null among the items)
+    let s = Collection<string>.times(100, fn(i: int) -> string { return "s${i % 30}" })
+    assertEq("${s.distinct().count()} ${s.distinct().first()} ${s.distinct().last()}", "30 s1 s0")
+    let few = s.take(20)
+    assertEq("${s.diff(few).distinct().count()} ${s.intersect(few).distinct().count()}", "10 20")
+    let c = collect([0, 1, 2, 3, 4, 5])
+    assertEq("${c.splice(1, 2).join(",")} ${c.join(",")} ${c.splice(3, 9).join(",")} ${c.join(",")} ${c.splice(9, 1).count()}", "1,2 0,3,4,5 5 0,3,4 0")
+    let first = people().minBy(fn(x: Person) -> double { return 1.0 })
+    assertEq(first.name, "ada")                                                                    // (the first of equals)
+    let none = ""
+    try { Collection<Person>.empty().maxBy(fn(x: Person) -> double { return 1.0 }) } catch (e: ItemNotFoundException) { none = e.message() }
+    assertEq(none, "the collection is empty")
+}
+
+test "text: accents, symbols and broken UTF-8 as ASCII" {
+    assertEq(Text.ascii("Łódź Œuvre straße “x” – 5€ £3 ©™… 日本"), "Lodz OEuvre strasse \"x\" - 5EUR GBP3 (c)(tm)... ")
+    assertEq(Text.ascii("caf\xC3"), "caf")
+    assertEq("${Text.isUlid("01arz3ndektsv4rrffq69g5fav")} ${Text.isUlid("01ARZ3NDEKTSV4RRFFQ69G5FAU")}", "true false")
+    assertEq("${Text.remove("abcABC", "bC", true)} ${Text.isUuid(Text.orderedUuid())} ${Text.orderedUuid()[14..15]}", "aA true 7")
+}

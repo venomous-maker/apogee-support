@@ -199,8 +199,8 @@ the moment is made.
 ## Collections
 
 `collect(array)` makes a `Collection<T>`. Most methods return a new
-collection. `push`, `prepend`, `pop`, `shift`, `forget`, `splice` and
-`transform` change it in place, as Laravel's do.
+collection. `push` (one item or several), `prepend`, `pop`, `shift`, `forget`,
+`splice` and `transform` change it in place, as Laravel's do.
 
 - **Reading:**
   - `first`, `firstWhere(f)`, `firstOr`, `last`, `lastWhere`
@@ -213,7 +213,7 @@ collection. `push`, `prepend`, `pop`, `shift`, `forget`, `splice` and
   - Operators: `= != < <= > >= like in`
   - `whereIn`, `whereNotIn`, `whereNull`, `whereBetween`
   - `pluck("email")`, `pluckText`, `sumOf("total")`
-  - `sortByKeys(["-score", "name"])`
+  - `sortByKeys("-score", "name")`, or an array of keys
 - **Groups:**
   - `groupBy`, `keyBy`, `countBy`, `partition`
   - `groupKeys` lists the keys in the order they first appear.
@@ -244,7 +244,7 @@ Pulling 100k integers through `filter`, `map` and `sortBy` takes about 8 ms.
   - `Data.compare` and `Data.like` back `where`'s operators.
 - **`Arr`** works on `HashMap<string, any>`:
   - `get`, `set`, `has`, `forget`
-  - `only`, `except`
+  - `only(m, "name", "email")`, `except(m, "password")`, or an array of keys
   - `dot`, `undot`
   - `wrap`, `flatten`, `pluck`, `where`, `query`, `random`
 
@@ -263,7 +263,8 @@ Pulling 100k integers through `filter`, `map` and `sortBy` takes about 8 ms.
     - `limit`, `wordsLimit`, `excerpt`, `mask("ada@x.io", "*", 3)`
     - `after`/`afterLast`/`before`/`beforeLast`, `between`/`betweenFirst`
     - `start`, `finish`, `wrap`, `unwrap`
-  - **Tests:** `is("admin/*", path)`, `containsAll`, `isUrl`, `isUuid`,
+  - **Tests:** `is("admin/*", path)`, `containsAny(s, "a", "b")`, `containsAll`,
+    `startsWithAny`, `endsWithAny` (the texts written out, or an array), `isUrl`, `isUuid`,
     `isUlid`, `isJson`, `isAscii`.
   - **Changing:** `squish`, `replaceArray`, `replaceLast`, `swap`, `remove`,
     `padBoth`, `wordWrap`, `length` (in characters, not bytes).
@@ -290,6 +291,9 @@ These are release-build timings:
 | `addDays` | about 250 ns |
 | `format("Y-m-d H:i:s")` | about 170 ns |
 | An ISO parse | about 550 ns |
+
+`grav bench bench/support.grav` times these and the text, number and
+collection helpers.
 
 ## Tests
 
