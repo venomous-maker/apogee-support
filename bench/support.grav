@@ -1,0 +1,47 @@
+// grav bench bench/support.grav — what the helpers a request or a report calls
+// most cost: text, numbers, dates, data paths and collections of 1,000 items.
+import "std"
+import "../src/all.grav"
+use apogee.*
+
+@Row class Order {
+    public number: string  public total: double  public city: string
+    constructor(number: string, total: double, city: string) { self.number = number; self.total = total; self.city = city }
+}
+class B {
+    static n: long = 0
+    static orders: Collection<Order> = Collection<Order>.times(1000, fn(i: int) -> Order {
+        return new Order("no-${i * 7919 % 1000}", (i * 31 % 977) as double, i % 3 == 0 ? "Nairobi" : "Kampala")
+    })
+    static names: Collection<string> = Collection<string>.times(1000, fn(i: int) -> string { return "name-${i % 500}" })
+    static others: Collection<string> = Collection<string>.times(1000, fn(i: int) -> string { return "name-${i}" })
+    static m: Moment = Moment.parse("2026-11-14 09:30:00", "Africa/Nairobi")
+    static ny: Moment = Moment.parse("2026-11-14 09:30:00", "America/New_York")
+    static data: HashMap<string, any> = {"user": {"name": "Ada", "address": {"city": "Nairobi"}}, "a": 1, "b": 2}
+    static ints: Collection<int> = Collection<int>.times(10000, fn(i: int) -> int { return i })
+}
+
+bench "Text.slug, ASCII" { B.n += Text.slug("Hello World, 2026 & more!").length }
+bench "Text.slug, accents" { B.n += Text.slug("Héllo Wörld, 2026 & more!").length }
+bench "Text.ascii, accents" { B.n += Text.ascii("Ångström café").length }
+bench "Text.plural" { B.n += Text.plural("category").length }
+bench "Text.singular" { B.n += Text.singular("order_items").length }
+bench "Text.is" { B.n += Text.is("admin/*", "admin/users/7") ? 1 : 0 }
+bench "Text.swap" { B.n += Text.swap({"Tacos": "Burritos", "great": "fantastic"}, "Tacos are great, really great").length }
+bench "Text.random(40)" { B.n += Text.random(40).length }
+bench "Text.ulid" { B.n += Text.ulid().length }
+bench "Text.isUlid" { B.n += Text.isUlid("01ARZ3NDEKTSV4RRFFQ69G5FAV") ? 1 : 0 }
+bench "Number.format" { B.n += Number.format(1234567.891, 2).length }
+bench "Number.currency" { B.n += Number.currency(1250.0, "KES").length }
+bench "Number.fileSize" { B.n += Number.fileSize(3500000).length }
+bench "Moment.format" { B.n += B.m.format("Y-m-d H:i:s").length }
+bench "Moment.parse, ISO" { B.n += Moment.parse("2026-11-14 09:30:00", "Africa/Nairobi").unix() }
+bench "Moment.addDays, DST zone" { B.n += B.ny.addDays(1).unix() }
+bench "Data.get, 3 steps" { B.n += str(Data.get(B.data, "user.address.city")).length }
+bench "where on 1,000 objects" { B.n += B.orders.where("city", "Nairobi").count() }
+bench "sortByKeys on 1,000 objects" { B.n += B.orders.sortByKeys(["city", "-total"]).count() }
+bench "sortByDesc on 1,000 objects" { B.n += B.orders.sortByDesc(fn(o: Order) -> double { return o.total }).count() }
+bench "maxBy on 1,000 objects" { B.n += B.orders.maxBy(fn(o: Order) -> double { return o.total }).total as long }
+bench "distinct on 1,000 texts" { B.n += B.names.distinct().count() }
+bench "diff of 1,000 texts" { B.n += B.names.diff(B.others).count() }
+bench "splice 1,000 of 10,000" { let c = collect(B.ints.toArray()); B.n += c.splice(100, 1000).count() }
