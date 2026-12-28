@@ -281,15 +281,37 @@ namespace apogee {
         }
         // By several keys (a field name each, "-name" for descending): sortByKeys(["-score", "name"]).
         fn sortByKeys(keys: Array<string>) -> Collection<T> {
-            return self.sort(fn(a: T, b: T) -> int {
-                for (k in keys) {
-                    let desc = Str.startsWith(k, "-");
-                    let key = desc ? k[1..] : k;
-                    let c = Data.order(Data.get(a as any, key), Data.get(b as any, key));
-                    if (c != 0) { return desc ? -c : c; }
+            // (each item's keys read once, not once per comparison: item i's are at i * n … )
+            let n = keys.size();
+            let desc = new Array<bool>();
+            let names = new Array<string>();
+            for (k in keys) { let d = Str.startsWith(k, "-"); desc.push(d); names.push(d ? k[1..] : k); }
+            let values = new Array<any>();
+            values.reserve(self.items.size() * n);
+            let order = new Array<int>();
+            order.reserve(self.items.size());
+            for (i, x in self.items) {
+                order.push(i);
+                let v: any = x;
+                for (name in names) { values.push(Data.get(v, name)); }
+            }
+            order.sortBy(fn(a: int, b: int) -> int {
+                for (k in 0..n) {
+                    let c = Data.order(values[a * n + k], values[b * n + k]);
+                    if (c != 0) { return desc[k] ? -c : c; }
                 }
                 return 0;
             });
+            let out = new Array<T>();
+            out.reserve(order.size());
+            for (i in order) { out.push(self.items[i]); }
+            return new Collection<T>(out);
+        }
+        // The same, the keys written out: sortByKeys("-score", "name").
+        fn sortByKeys(...keys: string) -> Collection<T> {
+            let list = new Array<string>();
+            for (k in keys) { list.push(k); }
+            return self.sortByKeys(list);
         }
         fn reverse() -> Collection<T> { return new Collection<T>(self.items.reversed()); }
         fn shuffle() -> Collection<T> {
@@ -317,6 +339,12 @@ namespace apogee {
         // Items equal to an earlier one dropped.
         fn distinct() -> Collection<T> {
             let out = new Array<T>();
+            let all: any = self.items;
+            if (all is Array<string> && self.items.size() > 16) {
+                let seen = new HashSet<string>();
+                for (i, s in all as Array<string>) { if (seen.add(s)) { out.push(self.items[i]); } }
+                return new Collection<T>(out);
+            }
             for (x in self.items) { if (!out.contains(x)) { out.push(x); } }
             return new Collection<T>(out);
         }
@@ -368,8 +396,23 @@ namespace apogee {
             return out;
         }
         // Items not in `other` (by ==).
-        fn diff(other: Collection<T>) -> Collection<T> { return self.filter(fn(x: T) -> bool { return !other.items.contains(x); }); }
-        fn intersect(other: Collection<T>) -> Collection<T> { return self.filter(fn(x: T) -> bool { return other.items.contains(x); }); }
+        fn diff(other: Collection<T>) -> Collection<T> { return self.among(other, false); }
+        fn intersect(other: Collection<T>) -> Collection<T> { return self.among(other, true); }
+        // The items that are (or are not) in `other`. Text goes through a set once `other` is
+        // long enough to pay for one; other types compare by ==, which a set may not.
+        private fn among(other: Collection<T>, wanted: bool) -> Collection<T> {
+            let out = new Array<T>();
+            let all: any = self.items;
+            if (all is Array<string> && other.items.size() > 16) {
+                let theirs: any = other.items;
+                let set = new HashSet<string>();
+                for (s in theirs as Array<string>) { set.add(s); }
+                for (i, s in all as Array<string>) { if (set.contains(s) == wanted) { out.push(self.items[i]); } }
+                return new Collection<T>(out);
+            }
+            for (x in self.items) { if (other.items.contains(x) == wanted) { out.push(x); } }
+            return new Collection<T>(out);
+        }
         // Items whose key is not among `other`'s.
         fn diffBy(other: Collection<T>, f: fn(T) -> string) -> Collection<T> {
             let keys = new HashSet<string>();
@@ -384,14 +427,27 @@ namespace apogee {
 
         // ── changing in place ───────────────────────────────────────────────────
         fn push(item: T) -> Collection<T> { self.items.push(item); return self; }
+        // Several at once: push(4, 5, 6) (an array: merge()).
+        fn push(first: T, second: T, ...rest: T) -> Collection<T> {
+            self.items.push(first);
+            self.items.push(second);
+            for (x in rest) { self.items.push(x); }
+            return self;
+        }
         fn prepend(item: T) -> Collection<T> { self.items.insert(0, item); return self; }
         fn pop() -> T { return self.items.pop(); }
         fn shift() -> T { return self.items.removeAt(0); }
         fn forget(index: int) -> Collection<T> { self.items.removeAt(index); return self; }
         // Removes and returns `n` items from `offset`.
         fn splice(offset: int, n: int) -> Collection<T> {
-            let out = new Array<T>();
-            for (k in 0..n) { if (offset < self.items.size()) { out.push(self.items.removeAt(offset)); } }
+            // (removeAt moves the tail each time; one pass moves it once)
+            let size = self.items.size();
+            if (n <= 0 || offset >= size) { return new Collection<T>(new Array<T>()); }
+            if (offset < 0) { throw new IndexError("splice offset ${offset} is negative"); }
+            let end = n > size - offset ? size : offset + n;
+            let out = self.items.slice(offset, end);
+            for (i in end..size) { self.items[i - n] = self.items[i]; }
+            for (k in offset..end) { self.items.pop(); }
             return new Collection<T>(out);
         }
 
@@ -414,8 +470,18 @@ namespace apogee {
             return m;
         }
         // The item with the smallest (largest) key.
-        fn minBy(f: fn(T) -> double) -> T { return self.sortBy(f).first(); }
-        fn maxBy(f: fn(T) -> double) -> T { return self.sortByDesc(f).first(); }
+        fn minBy(f: fn(T) -> double) -> T { return self.extreme(f, false); }
+        fn maxBy(f: fn(T) -> double) -> T { return self.extreme(f, true); }
+        // (one pass; the first of equals, as sorting and taking the first gave)
+        private fn extreme(f: fn(T) -> double, largest: bool) -> T {
+            let best = self.first();
+            let key = f(best);
+            for (i in 1..self.items.size()) {
+                let k = f(self.items[i]);
+                if (largest ? k > key : k < key) { key = k; best = self.items[i]; }
+            }
+            return best;
+        }
         fn median(f: fn(T) -> double) -> double {
             let n = self.items.size();
             if (n == 0) { return 0.0; }
@@ -627,12 +693,23 @@ namespace apogee {
             for (k in keys) { if (m.containsKey(k)) { out.put(k, m[k]); } }
             return out;
         }
+        // The keys written out: only(m, "name", "email").
+        static fn only(m: HashMap<string, any>, ...keys: string) -> HashMap<string, any> {
+            let out = new HashMap<string, any>();
+            for (k in keys) { if (m.containsKey(k)) { out.put(k, m[k]); } }
+            return out;
+        }
         static fn except(m: HashMap<string, any>, keys: Array<string>) -> HashMap<string, any> {
             let drop = new HashSet<string>();
             for (k in keys) { drop.add(k); }
             let out = new HashMap<string, any>();
             m.forEach(fn(k: string, v: any) { if (!drop.contains(k)) { out.put(k, v); } });
             return out;
+        }
+        static fn except(m: HashMap<string, any>, ...keys: string) -> HashMap<string, any> {
+            let list = new Array<string>();
+            for (k in keys) { list.push(k); }
+            return Arr.except(m, list);
         }
         // Nested maps flattened to dotted keys: {"a": {"b": 1}} -> {"a.b": 1}.
         static fn dot(m: HashMap<string, any>, prefix: string = "") -> HashMap<string, any> {
